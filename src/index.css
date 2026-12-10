@@ -8,3 +8,24 @@ body {
   color: #111827;
   font-family: system-ui, -apple-system, sans-serif;
 }
+@media print {
+  .no-print,
+  header,
+  nav,
+  aside {
+    display: none !important;
+  }
+
+  .receipt-backdrop {
+    position: static;
+    background: transparent;
+    padding: 0;
+  }
+
+  .receipt-sheet {
+    box-shadow: none;
+    border: none;
+    width: 100%;
+    max-width: 100%;
+  }
+}
