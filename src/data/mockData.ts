@@ -1,7 +1,7 @@
 import type { Product } from '../types/product';
 
 export const mockProducts: Product[] = [
-  // Lácteos (4 productos)
+
   {
     id: 1,
     name: 'Leche Entera 1L',
@@ -35,7 +35,7 @@ export const mockProducts: Product[] = [
     image: '🧈',
   },
 
-  // Bebidas (4 productos)
+ 
   {
     id: 5,
     name: 'Agua Mineral Sin Gas 2L',
@@ -69,7 +69,7 @@ export const mockProducts: Product[] = [
     image: '🫧',
   },
 
-  // Almacén (4 productos)
+  
   {
     id: 9,
     name: 'Yerba Mate Tradicional 1kg',

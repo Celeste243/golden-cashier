@@ -21,7 +21,7 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
         gap: '10px',
       }}
     >
-      {/* Imagen/emoji y categoría */}
+      
       <div style={{ textAlign: 'center' }}>
         <div style={{ fontSize: '42px', marginBottom: '8px' }}>{product.image}</div>
         <span
@@ -37,7 +37,7 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
         </span>
       </div>
 
-      {/* Nombre, precio y stock */}
+      
       <div>
         <h3 style={{ margin: '4px 0', fontSize: '16px' }}>{product.name}</h3>
         <p style={{ margin: '4px 0', fontWeight: 'bold', fontSize: '18px', color: '#111827' }}>
@@ -48,7 +48,7 @@ export function ProductCard({ product, onAddToCart }: ProductCardProps) {
         </p>
       </div>
 
-      {/* Botón para agregar al carrito */}
+      
       <button
         type="button"
         disabled={isOutOfStock}

@@ -7,17 +7,17 @@ import { ProductCard } from './components/ProductCard';
 import { CartPanel } from './components/CartPanel';
 
 export function App() {
-  // 1. Estado de la lista de productos cargada desde mockData
+  
   const [products] = useState<Product[]>(mockProducts);
 
-  // 2. Estados para los dos criterios de filtrado en tiempo real
+  
   const [searchText, setSearchText] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<'Todos' | Category>('Todos');
 
-  // 3. Estado para la interacción del usuario (carrito de compras)
+  
   const [cart, setCart] = useState<CartItem[]>([]);
 
-  // Filtrado combinado: texto + categoría
+ 
   const filteredProducts: Product[] = products.filter((product) => {
     const matchesText = product.name.toLowerCase().includes(searchText.toLowerCase());
     const matchesCategory =
@@ -25,7 +25,7 @@ export function App() {
     return matchesText && matchesCategory;
   });
 
-  // Agregar producto al carrito respetando el stock disponible
+  
   const handleAddToCart = (product: Product): void => {
     setCart((prevCart) => {
       const existingItem = prevCart.find((item) => item.id === product.id);
@@ -46,7 +46,7 @@ export function App() {
     });
   };
 
-  // Disminuir en 1 la cantidad de un producto (si llega a 0, lo quita)
+ 
   const handleDecreaseItem = (id: number): void => {
     setCart((prevCart) =>
       prevCart
@@ -57,17 +57,17 @@ export function App() {
     );
   };
 
-  // Quitar un producto del carrito por su id
+  
   const handleRemoveFromCart = (id: number): void => {
     setCart((prevCart) => prevCart.filter((item) => item.id !== id));
   };
 
-  // Vaciar el carrito al cobrar
+  
   const handleClearCart = (): void => {
     setCart([]);
   };
 
-  // Reiniciar búsqueda y categoría
+  
   const handleClearFilters = (): void => {
     setSearchText('');
     setSelectedCategory('Todos');
@@ -76,7 +76,7 @@ export function App() {
   const hasActiveFilters: boolean =
     searchText.trim() !== '' || selectedCategory !== 'Todos';
 
-  // Cantidad total de unidades en el carrito para mostrar en el Header
+  
   const totalCartItems: number = cart.reduce((sum, item) => sum + item.quantity, 0);
 
   return (
@@ -95,7 +95,7 @@ export function App() {
       />
 
       <main style={{ display: 'grid', gridTemplateColumns: '3fr 1fr', gap: '24px' }}>
-        {/* Grilla de productos filtrados */}
+        
         <section>
           <h2 style={{ marginTop: 0 }}>
             Productos ({filteredProducts.length} de {products.length})
@@ -153,7 +153,7 @@ export function App() {
           )}
         </section>
 
-        {/* Panel derecho del carrito */}
+       
         <CartPanel
           items={cart}
           onIncreaseItem={(item) => handleAddToCart(item)}
