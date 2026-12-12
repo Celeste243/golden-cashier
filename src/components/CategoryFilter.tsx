@@ -1,31 +1,26 @@
-import type { Category } from '../types/product';
+import type { StoreCategory } from '../types/pos';
 
-type FilterOption = 'Todos' | Category;
+type CategoryFilterOption = 'Todas' | StoreCategory;
 
 interface CategoryFilterProps {
-  selectedCategory: FilterOption;
-  onCategoryChange: (category: FilterOption) => void;
-  hasActiveFilters: boolean;
-  onClearFilters: () => void;
+  selectedCategory: CategoryFilterOption;
+  onSelectCategory: (category: CategoryFilterOption) => void;
 }
 
-const CATEGORIES: FilterOption[] = ['Todos', 'Lácteos', 'Bebidas', 'Almacén'];
+const CATEGORIES: CategoryFilterOption[] = [
+  'Todas',
+  'Frescos y Lácteos',
+  'Bebidas',
+  'Almacén y Despensa',
+  'General',
+];
 
 export function CategoryFilter({
   selectedCategory,
-  onCategoryChange,
-  hasActiveFilters,
-  onClearFilters,
+  onSelectCategory,
 }: CategoryFilterProps) {
   return (
-    <section
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: '12px',
-        marginBottom: '20px',
-      }}
-    >
+    <section className="mb-6 flex flex-wrap items-center gap-2">
       {CATEGORIES.map((category) => {
         const isActive = selectedCategory === category;
 
@@ -33,41 +28,17 @@ export function CategoryFilter({
           <button
             key={category}
             type="button"
-            onClick={() => onCategoryChange(category)}
-            style={{
-              padding: '8px 16px',
-              fontSize: '15px',
-              borderRadius: '6px',
-              border: '1px solid #aaa',
-              cursor: 'pointer',
-              fontWeight: isActive ? 'bold' : 'normal',
-              backgroundColor: isActive ? '#2563eb' : '#f3f4f6',
-              color: isActive ? '#ffffff' : '#111827',
-            }}
+            onClick={() => onSelectCategory(category)}
+            className={`rounded-md border px-4 py-2 text-sm font-medium transition ${
+              isActive
+                ? 'border-blue-600 bg-blue-600 text-white'
+                : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-100'
+            }`}
           >
             {category}
           </button>
         );
       })}
-
-      {hasActiveFilters && (
-        <button
-          type="button"
-          onClick={onClearFilters}
-          style={{
-            padding: '8px 14px',
-            fontSize: '14px',
-            borderRadius: '6px',
-            border: '1px solid #dc2626',
-            backgroundColor: '#fef2f2',
-            color: '#dc2626',
-            cursor: 'pointer',
-            marginLeft: 'auto',
-          }}
-        >
-          Limpiar filtros
-        </button>
-      )}
     </section>
   );
 }
