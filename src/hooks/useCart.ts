@@ -1,154 +1,243 @@
-import { useCallback, useMemo, useState } from "react";
-import type { StoreProduct } from "./useProducts";
+import { useCallback, useMemo, useState } from 'react';
+import type {
+  CartItem,
+  PaymentMethod,
+  PosProduct,
+  SaleLineItem,
+} from '../types/pos';
 
-export interface CartEntry {
-  product: StoreProduct;
-  quantity: number;
-  discountPercent: number;
-}
-
-interface UseCartResult {
-  items: CartEntry[];
-  totalUnits: number;
-  subtotalBeforeDiscountsUsd: number;
-  subtotalAfterDiscountsUsd: number;
-  addToCart: (product: StoreProduct) => void;
-  incrementQuantity: (productId: number, maxStock: number) => void;
-  decrementQuantity: (productId: number) => void;
-  removeItem: (productId: number) => void;
-  updateItemDiscount: (productId: number, discountPercent: number) => void;
+interface UseCartReturn {
+  items: CartItem[];
+  paymentMethod: PaymentMethod;
+  setPaymentMethod: (method: PaymentMethod) => void;
+  amountPaidArsInput: string;
+  setAmountPaidArsInput: (value: string) => void;
+  addToCart: (product: PosProduct, quantity?: number) => boolean;
+  updateQuantity: (productId: number, nextQuantity: number) => boolean;
+  removeFromCart: (productId: number) => void;
   clearCart: () => void;
-  getUnitPriceAfterDiscountsUsd: (entry: CartEntry) => number;
+  syncCartWithStock: (latestProducts: PosProduct[]) => void;
+  subtotalUsd: number;
+  paymentModifierPercent: number;
+  totalUsd: number;
+  totalArs: number;
+  amountPaidArs: number;
+  changeArs: number;
+  isCashInsufficient: boolean;
+  canCheckout: boolean;
+  toSaleLineItems: () => SaleLineItem[];
 }
 
-function clampPercentage(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0;
+export function getPaymentModifierPercent(method: PaymentMethod): number {
+  switch (method) {
+    case 'cash':
+      return -5;
+    case 'credit':
+      return 15;
+    case 'debit':
+    case 'transfer':
+      return 0;
   }
-  return Math.min(100, Math.max(0, value));
 }
 
-export function useCart(): UseCartResult {
-  const [items, setItems] = useState<CartEntry[]>([]);
+export function getPaymentMethodLabel(method: PaymentMethod): string {
+  switch (method) {
+    case 'cash':
+      return 'Efectivo (-5%)';
+    case 'debit':
+      return 'Tarjeta de Débito';
+    case 'transfer':
+      return 'Transferencia / QR';
+    case 'credit':
+      return 'Tarjeta de Crédito (+15%)';
+  }
+}
 
-  const getUnitPriceAfterDiscountsUsd = useCallback((entry: CartEntry): number => {
-    const offerFactor = 1 - clampPercentage(entry.product.discountPercentage) / 100;
-    const manualDiscountFactor = 1 - clampPercentage(entry.discountPercent) / 100;
-    const finalUnit = entry.product.usdPrice * offerFactor * manualDiscountFactor;
-    return Number(finalUnit.toFixed(4));
-  }, []);
+export function useCart(exchangeRateArs: number): UseCartReturn {
+  const [items, setItems] = useState<CartItem[]>([]);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
+  const [amountPaidArsInput, setAmountPaidArsInput] = useState<string>('');
 
-  const addToCart = useCallback((product: StoreProduct) => {
-    if (product.stock <= 0) {
-      return;
-    }
-
-    setItems((prev) => {
-      const existing = prev.find((entry) => entry.product.id === product.id);
-      if (existing) {
-        if (existing.quantity >= product.stock) {
-          return prev;
-        }
-        return prev.map((entry) =>
-          entry.product.id === product.id
-            ? { ...entry, product, quantity: entry.quantity + 1 }
-            : entry
-        );
+  const addToCart = useCallback(
+    (product: PosProduct, quantity: number = 1): boolean => {
+      if (quantity <= 0 || product.stock <= 0) {
+        return false;
       }
 
-      return [
-        ...prev,
-        {
-          product,
-          quantity: 1,
-          discountPercent: 0,
-        },
-      ];
-    });
-  }, []);
+      let added = false;
+      setItems((prev) => {
+        const existing = prev.find((entry) => entry.product.id === product.id);
+        const currentQty = existing ? existing.quantity : 0;
+        const targetQty = currentQty + quantity;
 
-  const incrementQuantity = useCallback((productId: number, maxStock: number) => {
-    setItems((prev) =>
-      prev.map((entry) => {
-        if (entry.product.id !== productId) {
-          return entry;
+        if (targetQty > product.stock) {
+          return prev;
         }
-        if (entry.quantity >= maxStock) {
-          return entry;
+
+        added = true;
+        if (existing) {
+          return prev.map((entry) =>
+            entry.product.id === product.id
+              ? { ...entry, product, quantity: targetQty }
+              : entry
+          );
         }
-        return { ...entry, quantity: entry.quantity + 1 };
-      })
-    );
-  }, []);
 
-  const decrementQuantity = useCallback((productId: number) => {
-    setItems((prev) =>
-      prev
-        .map((entry) =>
-          entry.product.id === productId
-            ? { ...entry, quantity: entry.quantity - 1 }
-            : entry
-        )
-        .filter((entry) => entry.quantity > 0)
-    );
-  }, []);
+        return [...prev, { product, quantity: targetQty }];
+      });
 
-  const removeItem = useCallback((productId: number) => {
-    setItems((prev) => prev.filter((entry) => entry.product.id !== productId));
-  }, []);
-
-  const updateItemDiscount = useCallback(
-    (productId: number, discountPercent: number) => {
-      const safeDiscount = clampPercentage(discountPercent);
-      setItems((prev) =>
-        prev.map((entry) =>
-          entry.product.id === productId
-            ? { ...entry, discountPercent: safeDiscount }
-            : entry
-        )
-      );
+      return added;
     },
     []
   );
 
-  const clearCart = useCallback(() => {
-    setItems([]);
+  const updateQuantity = useCallback(
+    (productId: number, nextQuantity: number): boolean => {
+      if (nextQuantity <= 0) {
+        setItems((prev) =>
+          prev.filter((entry) => entry.product.id !== productId)
+        );
+        return true;
+      }
+
+      let updated = false;
+      setItems((prev) =>
+        prev.map((entry) => {
+          if (entry.product.id !== productId) {
+            return entry;
+          }
+          if (nextQuantity > entry.product.stock) {
+            return entry;
+          }
+          updated = true;
+          return { ...entry, quantity: nextQuantity };
+        })
+      );
+
+      return updated;
+    },
+    []
+  );
+
+  const removeFromCart = useCallback((productId: number) => {
+    setItems((prev) => prev.filter((entry) => entry.product.id !== productId));
   }, []);
 
-  const totalUnits = useMemo(
-    () => items.reduce((sum, entry) => sum + entry.quantity, 0),
-    [items]
+  const clearCart = useCallback(() => {
+    setItems([]);
+    setAmountPaidArsInput('');
+  }, []);
+
+  const syncCartWithStock = useCallback((latestProducts: PosProduct[]) => {
+    const byId = new Map<number, PosProduct>();
+    for (const prod of latestProducts) {
+      byId.set(prod.id, prod);
+    }
+
+    setItems((prev) =>
+      prev
+        .map((entry) => {
+          const latest = byId.get(entry.product.id);
+          if (!latest || latest.stock <= 0) {
+            return null;
+          }
+          return {
+            product: latest,
+            quantity: Math.min(entry.quantity, latest.stock),
+          };
+        })
+        .filter((entry): entry is CartItem => entry !== null)
+    );
+  }, []);
+
+  const subtotalUsd = useMemo(() => {
+    const sum = items.reduce(
+      (acc, entry) => acc + entry.product.discountedPriceUsd * entry.quantity,
+      0
+    );
+    return Number(sum.toFixed(2));
+  }, [items]);
+
+  const paymentModifierPercent = useMemo(
+    () => getPaymentModifierPercent(paymentMethod),
+    [paymentMethod]
   );
 
-  const subtotalBeforeDiscountsUsd = useMemo(
-    () =>
-      items.reduce(
-        (sum, entry) => sum + entry.product.usdPrice * entry.quantity,
-        0
-      ),
-    [items]
-  );
+  const totalUsd = useMemo(() => {
+    const adjusted = subtotalUsd * (1 + paymentModifierPercent / 100);
+    return Number(Math.max(0, adjusted).toFixed(2));
+  }, [subtotalUsd, paymentModifierPercent]);
 
-  const subtotalAfterDiscountsUsd = useMemo(
-    () =>
-      items.reduce(
-        (sum, entry) => sum + getUnitPriceAfterDiscountsUsd(entry) * entry.quantity,
-        0
+  const totalArs = useMemo(() => {
+    const rate = exchangeRateArs > 0 ? exchangeRateArs : 1;
+    return Number((totalUsd * rate).toFixed(2));
+  }, [totalUsd, exchangeRateArs]);
+
+  const amountPaidArs = useMemo(() => {
+    const parsed = Number(amountPaidArsInput);
+    if (!Number.isFinite(parsed) || parsed < 0) {
+      return 0;
+    }
+    return Number(parsed.toFixed(2));
+  }, [amountPaidArsInput]);
+
+  const isCashInsufficient = useMemo(() => {
+    if (paymentMethod !== 'cash') {
+      return false;
+    }
+    return amountPaidArs < totalArs;
+  }, [paymentMethod, amountPaidArs, totalArs]);
+
+  const changeArs = useMemo(() => {
+    if (paymentMethod !== 'cash' || isCashInsufficient) {
+      return 0;
+    }
+    return Number((amountPaidArs - totalArs).toFixed(2));
+  }, [paymentMethod, isCashInsufficient, amountPaidArs, totalArs]);
+
+  const canCheckout = useMemo(() => {
+    if (items.length === 0 || totalArs <= 0) {
+      return false;
+    }
+    if (paymentMethod === 'cash' && isCashInsufficient) {
+      return false;
+    }
+    return true;
+  }, [items.length, totalArs, paymentMethod, isCashInsufficient]);
+
+  const toSaleLineItems = useCallback((): SaleLineItem[] => {
+    return items.map((entry) => ({
+      productId: entry.product.id,
+      sku: entry.product.sku,
+      title: entry.product.title,
+      quantity: entry.quantity,
+      unitPriceUsd: entry.product.discountedPriceUsd,
+      discountPercentage: entry.product.discountPercentage,
+      lineSubtotalUsd: Number(
+        (entry.product.discountedPriceUsd * entry.quantity).toFixed(2)
       ),
-    [items, getUnitPriceAfterDiscountsUsd]
-  );
+    }));
+  }, [items]);
 
   return {
     items,
-    totalUnits,
-    subtotalBeforeDiscountsUsd,
-    subtotalAfterDiscountsUsd,
+    paymentMethod,
+    setPaymentMethod,
+    amountPaidArsInput,
+    setAmountPaidArsInput,
     addToCart,
-    incrementQuantity,
-    decrementQuantity,
-    removeItem,
-    updateItemDiscount,
+    updateQuantity,
+    removeFromCart,
     clearCart,
-    getUnitPriceAfterDiscountsUsd,
+    syncCartWithStock,
+    subtotalUsd,
+    paymentModifierPercent,
+    totalUsd,
+    totalArs,
+    amountPaidArs,
+    changeArs,
+    isCashInsufficient,
+    canCheckout,
+    toSaleLineItems,
   };
 }
