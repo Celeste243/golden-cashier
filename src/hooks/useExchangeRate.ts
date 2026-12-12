@@ -1,118 +1,85 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from 'react';
+import type { DolarApiItem, DollarType } from '../types/pos';
 
-export type DollarCasa = "oficial" | "blue";
-
-interface DolarApiQuote {
-  moneda: string;
-  casa: string;
-  nombre: string;
-  compra: number | null;
-  venta: number | null;
-  fechaActualizacion: string;
-}
-
-interface RateEntry {
-  rate: number;
-  updatedAt: string;
-}
-
-interface UseExchangeRateResult {
-  casa: DollarCasa;
-  setCasa: (casa: DollarCasa) => void;
-  rate: number | null;
+interface UseExchangeRateReturn {
+  dollarType: DollarType;
+  setDollarType: (type: DollarType) => void;
+  sellRateArs: number;
   updatedAt: string | null;
   loading: boolean;
   error: string | null;
-  refresh: () => Promise<void>;
+  isFallback: boolean;
+  refreshRate: () => Promise<void>;
+  usdToArs: (amountUsd: number) => number;
 }
 
-const DOLAR_API_URL = "https://dolarapi.com/v1/dolares";
-
-function isDolarApiQuoteArray(data: unknown): data is DolarApiQuote[] {
-  if (!Array.isArray(data)) {
-    return false;
-  }
-  return data.every(
-    (entry) =>
-      typeof entry === "object" &&
-      entry !== null &&
-      "casa" in entry &&
-      typeof (entry as { casa: unknown }).casa === "string" &&
-      "venta" in entry
-  );
-}
+const DOLAR_API_URL = 'https://dolarapi.com/v1/dolares';
+const DEFAULT_FALLBACK_RATES: Record<DollarType, number> = {
+  oficial: 1050,
+  blue: 1200,
+};
 
 export function useExchangeRate(
-  initialCasa: DollarCasa = "blue"
-): UseExchangeRateResult {
-  const [casa, setCasa] = useState<DollarCasa>(initialCasa);
-  const [ratesByCasa, setRatesByCasa] = useState<
-    Partial<Record<DollarCasa, RateEntry>>
-  >({});
+  initialType: DollarType = 'oficial'
+): UseExchangeRateReturn {
+  const [dollarType, setDollarType] = useState<DollarType>(initialType);
+  const [sellRateArs, setSellRateArs] = useState<number>(
+    DEFAULT_FALLBACK_RATES[initialType]
+  );
+  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isFallback, setIsFallback] = useState<boolean>(false);
 
-  const fetchRates = useCallback(async () => {
+  const fetchRate = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
       const response = await fetch(DOLAR_API_URL);
       if (!response.ok) {
-        throw new Error(`Error HTTP ${response.status} al consultar DolarApi`);
+        throw new Error(`HTTP ${response.status}`);
       }
 
-      const rawData: unknown = await response.json();
-      if (!isDolarApiQuoteArray(rawData)) {
-        throw new Error("Formato inválido en respuesta de DolarApi");
+      const data: DolarApiItem[] = await response.json();
+      const matched = data.find((item) => item.casa === dollarType);
+
+      if (!matched || typeof matched.venta !== 'number' || matched.venta <= 0) {
+        throw new Error('Cotización no disponible');
       }
 
-      const nextRates: Partial<Record<DollarCasa, RateEntry>> = {};
-
-      for (const item of rawData) {
-        if (
-          (item.casa === "oficial" || item.casa === "blue") &&
-          typeof item.venta === "number" &&
-          Number.isFinite(item.venta) &&
-          item.venta > 0
-        ) {
-          nextRates[item.casa] = {
-            rate: item.venta,
-            updatedAt: item.fechaActualizacion,
-          };
-        }
-      }
-
-      if (!nextRates.oficial && !nextRates.blue) {
-        throw new Error("No se encontraron cotizaciones válidas");
-      }
-
-      setRatesByCasa(nextRates);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : "Error inesperado al obtener cotización";
-      setError(message);
+      setSellRateArs(matched.venta);
+      setUpdatedAt(matched.fechaActualizacion);
+      setIsFallback(false);
+    } catch {
+      setError('No se pudo obtener la cotización en vivo; se usa valor de contingencia.');
+      setSellRateArs(DEFAULT_FALLBACK_RATES[dollarType]);
+      setIsFallback(true);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [dollarType]);
 
   useEffect(() => {
-    void fetchRates();
-  }, [fetchRates]);
+    void fetchRate();
+  }, [fetchRate]);
 
-  const current =
-    ratesByCasa[casa] ?? ratesByCasa.blue ?? ratesByCasa.oficial ?? null;
+  const usdToArs = useCallback(
+    (amountUsd: number): number => {
+      return Number((amountUsd * sellRateArs).toFixed(2));
+    },
+    [sellRateArs]
+  );
 
   return {
-    casa,
-    setCasa,
-    rate: current ? current.rate : null,
-    updatedAt: current ? current.updatedAt : null,
+    dollarType,
+    setDollarType,
+    sellRateArs,
+    updatedAt,
     loading,
     error,
-    refresh: fetchRates,
+    isFallback,
+    refreshRate: fetchRate,
+    usdToArs,
   };
 }
