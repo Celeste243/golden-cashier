@@ -1,57 +1,85 @@
+import type { DollarType } from '../types/pos';
+
 interface HeaderProps {
-  searchText: string;
+  searchQuery: string;
   onSearchChange: (value: string) => void;
-  totalItems: number;
+  dollarType: DollarType;
+  onDollarTypeChange: (type: DollarType) => void;
+  sellRateArs: number;
+  loadingRate: boolean;
+  rateError: string | null;
+  onRefreshRate: () => Promise<void>;
+  onRestockInventory: () => void;
 }
 
-export function Header({ searchText, onSearchChange, totalItems }: HeaderProps) {
+export function Header({
+  searchQuery,
+  onSearchChange,
+  dollarType,
+  onDollarTypeChange,
+  sellRateArs,
+  loadingRate,
+  rateError,
+  onRefreshRate,
+  onRestockInventory,
+}: HeaderProps) {
   return (
-    <header
-      style={{
-        display: 'flex',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingBottom: '16px',
-        marginBottom: '20px',
-        borderBottom: '3px solid #f59e0b',
-        gap: '16px',
-      }}
-    >
-      <div>
-        <h1 style={{ margin: 0, fontSize: '28px', color: '#111827' }}>
-          Golden Cashier 🛒
-        </h1>
-        <p style={{ margin: '4px 0 0', fontSize: '14px', color: '#6b7280' }}>
-          Sistema de Punto de Venta
-        </p>
+    <header className="border-b-4 border-amber-500 bg-white">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Golden Cashier</h1>
+          <p className="text-sm text-slate-500">
+            Sistema de Caja y Gestión de Turno
+          </p>
+        </div>
+
+        <input
+          type="text"
+          placeholder="Buscar por nombre o SKU..."
+          value={searchQuery}
+          onChange={(e) => onSearchChange(e.target.value)}
+          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 sm:w-72"
+        />
+
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            value={dollarType}
+            onChange={(e) => onDollarTypeChange(e.target.value as DollarType)}
+            className="rounded-md border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium text-slate-800"
+          >
+            <option value="oficial">Dólar Oficial</option>
+            <option value="blue">Dólar Blue</option>
+          </select>
+
+          <div className="rounded-md bg-amber-100 px-3 py-2 text-sm font-semibold text-amber-900">
+            {loadingRate
+              ? 'Cotizando...'
+              : `Venta: $${sellRateArs.toLocaleString('es-AR')} ARS`}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void onRefreshRate()}
+            className="rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-100"
+          >
+            Actualizar USD
+          </button>
+
+          <button
+            type="button"
+            onClick={onRestockInventory}
+            className="rounded-md bg-slate-800 px-3 py-2 text-sm font-medium text-white hover:bg-slate-900"
+          >
+            Reponer stock inicial
+          </button>
+        </div>
       </div>
 
-      <input
-        type="text"
-        placeholder="Buscar producto..."
-        value={searchText}
-        onChange={(e) => onSearchChange(e.target.value)}
-        style={{
-          padding: '8px 12px',
-          fontSize: '16px',
-          width: '280px',
-          borderRadius: '6px',
-          border: '1px solid #d1d5db',
-        }}
-      />
-
-      <div
-        style={{
-          fontSize: '16px',
-          fontWeight: 'bold',
-          backgroundColor: '#fef3c7',
-          color: '#92400e',
-          padding: '8px 14px',
-          borderRadius: '6px',
-        }}
-      >
-        Carrito: {totalItems} {totalItems === 1 ? 'ítem' : 'ítems'}
-      </div>
+      {rateError && (
+        <div className="border-t border-amber-200 bg-amber-50 px-4 py-1.5 text-center text-xs text-amber-900">
+          {rateError}
+        </div>
+      )}
     </header>
   );
 }
