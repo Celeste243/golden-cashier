@@ -1,317 +1,184 @@
-import { useCallback, useMemo, useState } from "react";
-import type { CartEntry } from "./useCart";
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import type {
+  PaymentMethod,
+  SaleLineItem,
+  SaleTicket,
+  ShiftSummary,
+} from '../types/pos';
 
-export type PaymentMethod = "cash" | "debit" | "transfer" | "credit";
-
-export interface TicketLineItem {
-  productId: number;
-  sku: string;
-  title: string;
-  quantity: number;
-  unitPriceArs: number;
-  subtotalArs: number;
-}
-
-export interface SaleTicket {
-  id: string;
-  ticketNumber: number;
-  createdAt: string;
+interface RecordSaleInput {
+  items: SaleLineItem[];
   paymentMethod: PaymentMethod;
-  usdRate: number;
-  items: TicketLineItem[];
-  subtotalArs: number;
-  adjustmentArs: number;
-  totalArs: number;
-  paidWithArs: number | null;
-  changeArs: number;
-}
-
-export interface CheckoutQuote {
-  subtotalArs: number;
-  adjustmentRate: number;
-  adjustmentArs: number;
-  totalArs: number;
+  paymentModifierPercent: number;
+  subtotalUsd: number;
   totalUsd: number;
-  changeArs: number;
-  canConfirmCash: boolean;
+  totalArs: number;
+  exchangeRateUsed: number;
+  amountPaidArs?: number;
+  changeArs?: number;
 }
 
-export interface ShiftMetrics {
-  totalCollectedArs: number;
-  byPaymentMethodArs: Record<PaymentMethod, number>;
-  ticketCount: number;
-  averageTicketArs: number;
-}
-
-interface PersistedShiftData {
+interface UseCashRegisterReturn {
   tickets: SaleTicket[];
-  lastTicketNumber: number;
-}
-
-interface RegisterSaleInput {
-  items: CartEntry[];
-  getUnitPriceAfterDiscountsUsd: (entry: CartEntry) => number;
-  usdRate: number;
-  paymentMethod: PaymentMethod;
-  paidWithArs: number | null;
-}
-
-interface UseCashRegisterResult {
-  tickets: SaleTicket[];
-  metrics: ShiftMetrics;
-  lastTicket: SaleTicket | null;
-  selectedReceiptTicket: SaleTicket | null;
-  setSelectedReceiptTicket: (ticket: SaleTicket | null) => void;
-  calculateCheckoutQuote: (
-    subtotalAfterDiscountsUsd: number,
-    usdRate: number,
-    paymentMethod: PaymentMethod,
-    paidWithArs: number | null
-  ) => CheckoutQuote;
-  registerSale: (input: RegisterSaleInput) => SaleTicket | null;
+  selectedTicket: SaleTicket | null;
+  selectTicketForReceipt: (ticketId: string | null) => void;
+  summary: ShiftSummary;
+  recordSale: (input: RecordSaleInput) => SaleTicket;
   closeShift: () => void;
 }
 
-const SHIFT_STORAGE_KEY = "golden_cashier_shift_v1";
+const TICKETS_STORAGE_KEY = 'golden_cashier_shift_tickets_v1';
 
-export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
-  cash: "Efectivo (5% dto.)",
-  debit: "Tarjeta de Débito (Lista)",
-  transfer: "Transferencia / QR (Lista)",
-  credit: "Tarjeta de Crédito (15% rec.)",
-};
-
-export function getPaymentAdjustmentRate(method: PaymentMethod): number {
-  if (method === "cash") {
-    return -0.05;
-  }
-  if (method === "credit") {
-    return 0.15;
-  }
-  return 0;
-}
-
-function roundMoney(value: number): number {
-  return Math.round(value * 100) / 100;
-}
-
-function isValidPaymentMethod(value: unknown): value is PaymentMethod {
-  return (
-    value === "cash" ||
-    value === "debit" ||
-    value === "transfer" ||
-    value === "credit"
-  );
-}
-
-function readPersistedShift(): PersistedShiftData {
+function readSavedTickets(): SaleTicket[] {
   try {
-    const raw = window.localStorage.getItem(SHIFT_STORAGE_KEY);
+    const raw = localStorage.getItem(TICKETS_STORAGE_KEY);
     if (!raw) {
-      return { tickets: [], lastTicketNumber: 0 };
+      return [];
     }
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) {
-      return { tickets: [], lastTicketNumber: 0 };
+    if (!Array.isArray(parsed)) {
+      return [];
     }
-    const candidate = parsed as {
-      tickets?: unknown;
-      lastTicketNumber?: unknown;
-    };
-    const tickets = Array.isArray(candidate.tickets)
-      ? (candidate.tickets as SaleTicket[]).filter(
-          (t) =>
-            typeof t === "object" &&
-            t !== null &&
-            typeof t.id === "string" &&
-            typeof t.ticketNumber === "number" &&
-            typeof t.totalArs === "number" &&
-            isValidPaymentMethod(t.paymentMethod)
-        )
-      : [];
-    const lastTicketNumber =
-      typeof candidate.lastTicketNumber === "number" &&
-      Number.isFinite(candidate.lastTicketNumber) &&
-      candidate.lastTicketNumber >= 0
-        ? candidate.lastTicketNumber
-        : tickets.reduce((max, t) => Math.max(max, t.ticketNumber), 0);
-
-    return { tickets, lastTicketNumber };
+    return parsed.filter(
+      (entry): entry is SaleTicket =>
+        typeof entry === 'object' &&
+        entry !== null &&
+        typeof (entry as SaleTicket).id === 'string' &&
+        typeof (entry as SaleTicket).ticketNumber === 'number' &&
+        typeof (entry as SaleTicket).totalArs === 'number'
+    );
   } catch {
-    return { tickets: [], lastTicketNumber: 0 };
+    return [];
   }
 }
 
-function writePersistedShift(data: PersistedShiftData): void {
-  window.localStorage.setItem(SHIFT_STORAGE_KEY, JSON.stringify(data));
+function writeSavedTickets(tickets: SaleTicket[]): void {
+  localStorage.setItem(TICKETS_STORAGE_KEY, JSON.stringify(tickets));
 }
 
-export function calculateCheckoutQuote(
-  subtotalAfterDiscountsUsd: number,
-  usdRate: number,
-  paymentMethod: PaymentMethod,
-  paidWithArs: number | null
-): CheckoutQuote {
-  const safeRate = usdRate > 0 ? usdRate : 0;
-  const subtotalArs = roundMoney(subtotalAfterDiscountsUsd * safeRate);
-  const adjustmentRate = getPaymentAdjustmentRate(paymentMethod);
-  const adjustmentArs = roundMoney(subtotalArs * adjustmentRate);
-  const totalArs = Math.max(0, roundMoney(subtotalArs + adjustmentArs));
-  const totalUsd =
-    safeRate > 0 ? roundMoney(totalArs / safeRate) : roundMoney(subtotalAfterDiscountsUsd);
+export function useCashRegister(): UseCashRegisterReturn {
+  const [tickets, setTickets] = useState<SaleTicket[]>(() => readSavedTickets());
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(() => {
+    const initial = readSavedTickets();
+    return initial.length > 0 ? initial[0].id : null;
+  });
 
-  const numericPaid =
-    paidWithArs !== null && Number.isFinite(paidWithArs) ? paidWithArs : 0;
-  const canConfirmCash =
-    paymentMethod !== "cash" || (totalArs > 0 && numericPaid >= totalArs);
-  const changeArs =
-    paymentMethod === "cash" && numericPaid >= totalArs
-      ? roundMoney(numericPaid - totalArs)
-      : 0;
+  useEffect(() => {
+    writeSavedTickets(tickets);
+  }, [tickets]);
 
-  return {
-    subtotalArs,
-    adjustmentRate,
-    adjustmentArs,
-    totalArs,
-    totalUsd,
-    changeArs,
-    canConfirmCash,
-  };
-}
+  const recordSale = useCallback((input: RecordSaleInput): SaleTicket => {
+    let createdTicket: SaleTicket | null = null;
 
-export function useCashRegister(): UseCashRegisterResult {
-  const [shiftData, setShiftData] = useState<PersistedShiftData>(() =>
-    readPersistedShift()
-  );
-  const [selectedReceiptTicket, setSelectedReceiptTicket] =
-    useState<SaleTicket | null>(null);
-
-  const registerSale = useCallback(
-    ({
-      items,
-      getUnitPriceAfterDiscountsUsd,
-      usdRate,
-      paymentMethod,
-      paidWithArs,
-    }: RegisterSaleInput): SaleTicket | null => {
-      if (items.length === 0 || usdRate <= 0) {
-        return null;
-      }
-
-      const lineItems: TicketLineItem[] = items.map((entry) => {
-        const unitUsd = getUnitPriceAfterDiscountsUsd(entry);
-        const unitPriceArs = roundMoney(unitUsd * usdRate);
-        const subtotalArs = roundMoney(unitPriceArs * entry.quantity);
-        return {
-          productId: entry.product.id,
-          sku: entry.product.sku,
-          title: entry.product.title,
-          quantity: entry.quantity,
-          unitPriceArs,
-          subtotalArs,
-        };
-      });
-
-      const rawSubtotalArs = roundMoney(
-        lineItems.reduce((sum, item) => sum + item.subtotalArs, 0)
+    setTickets((prev) => {
+      const maxTicketNumber = prev.reduce(
+        (max, item) => Math.max(max, item.ticketNumber),
+        0
       );
-      const adjustmentRate = getPaymentAdjustmentRate(paymentMethod);
-      const adjustmentArs = roundMoney(rawSubtotalArs * adjustmentRate);
-      const totalArs = Math.max(0, roundMoney(rawSubtotalArs + adjustmentArs));
+      const nextTicketNumber = maxTicketNumber + 1;
+      const nowIso = new Date().toISOString();
 
-      const numericPaid =
-        paidWithArs !== null && Number.isFinite(paidWithArs) ? paidWithArs : 0;
-      if (paymentMethod === "cash" && numericPaid < totalArs) {
-        return null;
-      }
+      const ticket: SaleTicket = {
+        id: `TKT-${Date.now()}-${nextTicketNumber}`,
+        ticketNumber: nextTicketNumber,
+        createdAt: nowIso,
+        items: input.items,
+        paymentMethod: input.paymentMethod,
+        paymentModifierPercent: input.paymentModifierPercent,
+        subtotalUsd: input.subtotalUsd,
+        totalUsd: input.totalUsd,
+        totalArs: input.totalArs,
+        exchangeRateUsed: input.exchangeRateUsed,
+        amountPaidArs: input.amountPaidArs,
+        changeArs: input.changeArs,
+      };
 
-      const changeArs =
-        paymentMethod === "cash" ? roundMoney(numericPaid - totalArs) : 0;
+      createdTicket = ticket;
+      const updated = [ticket, ...prev];
+      writeSavedTickets(updated);
+      return updated;
+    });
 
-      let createdTicket: SaleTicket | null = null;
-
-      setShiftData((prev) => {
-        const nextTicketNumber = prev.lastTicketNumber + 1;
-        const ticket: SaleTicket = {
-          id: `${Date.now()}-${nextTicketNumber}`,
-          ticketNumber: nextTicketNumber,
-          createdAt: new Date().toLocaleString("es-AR"),
-          paymentMethod,
-          usdRate,
-          items: lineItems,
-          subtotalArs: rawSubtotalArs,
-          adjustmentArs,
-          totalArs,
-          paidWithArs: paymentMethod === "cash" ? roundMoney(numericPaid) : null,
-          changeArs,
-        };
-        createdTicket = ticket;
-        const nextState: PersistedShiftData = {
-          tickets: [ticket, ...prev.tickets],
-          lastTicketNumber: nextTicketNumber,
-        };
-        writePersistedShift(nextState);
-        return nextState;
-      });
-
-      if (createdTicket) {
-        setSelectedReceiptTicket(createdTicket);
-      }
-
+    if (createdTicket) {
+      setSelectedTicketId((createdTicket as SaleTicket).id);
       return createdTicket;
-    },
-    []
-  );
+    }
 
-  const closeShift = useCallback(() => {
-    const emptyShift: PersistedShiftData = {
-      tickets: [],
-      lastTicketNumber: 0,
+    const fallbackTicket: SaleTicket = {
+      id: `TKT-${Date.now()}`,
+      ticketNumber: 1,
+      createdAt: new Date().toISOString(),
+      items: input.items,
+      paymentMethod: input.paymentMethod,
+      paymentModifierPercent: input.paymentModifierPercent,
+      subtotalUsd: input.subtotalUsd,
+      totalUsd: input.totalUsd,
+      totalArs: input.totalArs,
+      exchangeRateUsed: input.exchangeRateUsed,
+      amountPaidArs: input.amountPaidArs,
+      changeArs: input.changeArs,
     };
-    writePersistedShift(emptyShift);
-    setShiftData(emptyShift);
-    setSelectedReceiptTicket(null);
+    setSelectedTicketId(fallbackTicket.id);
+    return fallbackTicket;
   }, []);
 
-  const metrics = useMemo<ShiftMetrics>(() => {
-    const byPaymentMethodArs: Record<PaymentMethod, number> = {
+  const closeShift = useCallback(() => {
+    setTickets([]);
+    setSelectedTicketId(null);
+    localStorage.removeItem(TICKETS_STORAGE_KEY);
+  }, []);
+
+  const selectTicketForReceipt = useCallback((ticketId: string | null) => {
+    setSelectedTicketId(ticketId);
+  }, []);
+
+  const selectedTicket = useMemo(() => {
+    if (!selectedTicketId) {
+      return tickets[0] ?? null;
+    }
+    return tickets.find((item) => item.id === selectedTicketId) ?? tickets[0] ?? null;
+  }, [selectedTicketId, tickets]);
+
+  const summary = useMemo<ShiftSummary>(() => {
+    const byPaymentMethod: Record<PaymentMethod, number> = {
       cash: 0,
       debit: 0,
       transfer: 0,
       credit: 0,
     };
 
-    let totalCollectedArs = 0;
-    for (const ticket of shiftData.tickets) {
-      totalCollectedArs = roundMoney(totalCollectedArs + ticket.totalArs);
-      byPaymentMethodArs[ticket.paymentMethod] = roundMoney(
-        byPaymentMethodArs[ticket.paymentMethod] + ticket.totalArs
+    let totalArs = 0;
+    let totalUsd = 0;
+
+    for (const ticket of tickets) {
+      totalArs += ticket.totalArs;
+      totalUsd += ticket.totalUsd;
+      byPaymentMethod[ticket.paymentMethod] = Number(
+        (byPaymentMethod[ticket.paymentMethod] + ticket.totalArs).toFixed(2)
       );
     }
 
-    const ticketCount = shiftData.tickets.length;
+    const ticketCount = tickets.length;
+    const roundedTotalArs = Number(totalArs.toFixed(2));
+    const roundedTotalUsd = Number(totalUsd.toFixed(2));
     const averageTicketArs =
-      ticketCount > 0 ? roundMoney(totalCollectedArs / ticketCount) : 0;
+      ticketCount > 0 ? Number((roundedTotalArs / ticketCount).toFixed(2)) : 0;
 
     return {
-      totalCollectedArs,
-      byPaymentMethodArs,
+      totalArs: roundedTotalArs,
+      totalUsd: roundedTotalUsd,
       ticketCount,
       averageTicketArs,
+      byPaymentMethod,
     };
-  }, [shiftData.tickets]);
-
-  const lastTicket = shiftData.tickets.length > 0 ? shiftData.tickets[0] : null;
+  }, [tickets]);
 
   return {
-    tickets: shiftData.tickets,
-    metrics,
-    lastTicket,
-    selectedReceiptTicket,
-    setSelectedReceiptTicket,
-    calculateCheckoutQuote,
-    registerSale,
+    tickets,
+    selectedTicket,
+    selectTicketForReceipt,
+    summary,
+    recordSale,
     closeShift,
   };
 }
