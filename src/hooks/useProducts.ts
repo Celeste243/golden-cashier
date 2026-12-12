@@ -1,249 +1,280 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from 'react';
+import type {
+  DummyProduct,
+  DummyProductsResponse,
+  PosProduct,
+  SaleLineItem,
+  StoreCategory,
+} from '../types/pos';
 
-export type StoreCategory =
-  | "Frescos y Lácteos"
-  | "Bebidas"
-  | "Almacén y Despensa"
-  | "General";
-
-export interface DummyGroceryItem {
-  id: number;
-  title: string;
-  price: number;
-  discountPercentage: number;
-  stock: number;
-  sku: string;
-  thumbnail: string;
-  category: string;
-  tags?: string[];
-}
-
-interface DummyGroceriesPayload {
-  products: DummyGroceryItem[];
-  total: number;
-  skip: number;
-  limit: number;
-}
-
-export interface StoreProduct {
-  id: number;
-  title: string;
-  sku: string;
-  thumbnail: string;
-  category: StoreCategory;
-  usdPrice: number;
-  discountPercentage: number;
-  stock: number;
-}
-
-export interface SoldQuantityInput {
-  productId: number;
-  quantity: number;
-}
-
-interface UseProductsResult {
-  products: StoreProduct[];
+interface UseProductsReturn {
+  products: PosProduct[];
   loading: boolean;
   error: string | null;
-  deductStock: (soldItems: SoldQuantityInput[]) => void;
-  restoreInitialStock: () => void;
-  refreshCatalog: () => Promise<void>;
+  isFallback: boolean;
+  reloadFromApi: () => Promise<void>;
+  restockInitialInventory: () => void;
+  deductStockFromSale: (items: SaleLineItem[]) => void;
 }
 
-const GROCERIES_API_URL = "https://dummyjson.com/products/category/groceries";
-const STOCK_STORAGE_KEY = "golden_cashier_stock_v1";
+const GROCERIES_API_URL =
+  'https://dummyjson.com/products/category/groceries?limit=100';
+const STOCK_STORAGE_KEY = 'golden_cashier_stock_v1';
 
-function isDummyGroceriesPayload(data: unknown): data is DummyGroceriesPayload {
-  if (typeof data !== "object" || data === null) {
-    return false;
-  }
-  const candidate = data as { products?: unknown };
-  return Array.isArray(candidate.products);
-}
+const FALLBACK_DUMMY_PRODUCTS: DummyProduct[] = [
+  {
+    id: 101,
+    title: 'Leche Entera Fresca 1L',
+    description: 'Leche entera pasteurizada',
+    category: 'groceries',
+    price: 1.8,
+    discountPercentage: 10,
+    stock: 25,
+    tags: ['dairy', 'milk', 'fresh'],
+    sku: 'GC-LEC-001',
+    thumbnail: 'https://cdn.dummyjson.com/product-images/groceries/milk/thumbnail.webp',
+  },
+  {
+    id: 102,
+    title: 'Jugo de Naranja Natural 1L',
+    description: 'Jugo exprimido sin azúcar agregada',
+    category: 'groceries',
+    price: 2.5,
+    discountPercentage: 0,
+    stock: 18,
+    tags: ['beverages', 'juice'],
+    sku: 'GC-JUG-002',
+    thumbnail: 'https://cdn.dummyjson.com/product-images/groceries/juice/thumbnail.webp',
+  },
+  {
+    id: 103,
+    title: 'Arroz Largo Fino 1kg',
+    description: 'Arroz blanco calidad selección',
+    category: 'groceries',
+    price: 1.4,
+    discountPercentage: 15,
+    stock: 40,
+    tags: ['pantry', 'rice', 'grains'],
+    sku: 'GC-ARR-003',
+    thumbnail: 'https://cdn.dummyjson.com/product-images/groceries/rice/thumbnail.webp',
+  },
+];
 
-function classifyStoreCategory(item: DummyGroceryItem): StoreCategory {
-  const text = [item.title, item.category, ...(item.tags ?? [])]
-    .join(" ")
+function classifyCategory(product: DummyProduct): StoreCategory {
+  const haystack = [
+    product.title,
+    product.description,
+    product.category,
+    ...(product.tags ?? []),
+  ]
+    .join(' ')
     .toLowerCase();
 
   if (
-    text.includes("milk") ||
-    text.includes("cheese") ||
-    text.includes("yogurt") ||
-    text.includes("egg") ||
-    text.includes("butter") ||
-    text.includes("meat") ||
-    text.includes("fish") ||
-    text.includes("fruit") ||
-    text.includes("vegetable") ||
-    text.includes("dairy") ||
-    text.includes("fresh")
+    haystack.includes('milk') ||
+    haystack.includes('cheese') ||
+    haystack.includes('yogurt') ||
+    haystack.includes('egg') ||
+    haystack.includes('butter') ||
+    haystack.includes('cream') ||
+    haystack.includes('meat') ||
+    haystack.includes('fish') ||
+    haystack.includes('fruit') ||
+    haystack.includes('vegetable') ||
+    haystack.includes('leche') ||
+    haystack.includes('queso') ||
+    haystack.includes('fresco') ||
+    haystack.includes('lacteo')
   ) {
-    return "Frescos y Lácteos";
+    return 'Frescos y Lácteos';
   }
 
   if (
-    text.includes("water") ||
-    text.includes("juice") ||
-    text.includes("soda") ||
-    text.includes("drink") ||
-    text.includes("beverage") ||
-    text.includes("coffee") ||
-    text.includes("tea") ||
-    text.includes("cola")
+    haystack.includes('drink') ||
+    haystack.includes('beverage') ||
+    haystack.includes('soda') ||
+    haystack.includes('juice') ||
+    haystack.includes('water') ||
+    haystack.includes('coffee') ||
+    haystack.includes('tea') ||
+    haystack.includes('bebida') ||
+    haystack.includes('jugo') ||
+    haystack.includes('agua')
   ) {
-    return "Bebidas";
+    return 'Bebidas';
   }
 
   if (
-    text.includes("rice") ||
-    text.includes("pasta") ||
-    text.includes("oil") ||
-    text.includes("flour") ||
-    text.includes("sugar") ||
-    text.includes("honey") ||
-    text.includes("spice") ||
-    text.includes("can") ||
-    text.includes("pantry") ||
-    text.includes("grain")
+    haystack.includes('oil') ||
+    haystack.includes('rice') ||
+    haystack.includes('pasta') ||
+    haystack.includes('flour') ||
+    haystack.includes('sugar') ||
+    haystack.includes('salt') ||
+    haystack.includes('can') ||
+    haystack.includes('sauce') ||
+    haystack.includes('spice') ||
+    haystack.includes('almacen') ||
+    haystack.includes('despensa')
   ) {
-    return "Almacén y Despensa";
+    return 'Almacén y Despensa';
   }
 
-  return "General";
+  return 'General';
 }
 
-function mapGroceryProduct(item: DummyGroceryItem, index: number): StoreProduct {
-  const normalizedSku =
-    typeof item.sku === "string" && item.sku.trim() !== ""
+function mapDummyToPosProduct(item: DummyProduct): PosProduct {
+  const discount =
+    typeof item.discountPercentage === 'number' && item.discountPercentage > 0
+      ? Number(item.discountPercentage.toFixed(2))
+      : 0;
+  const discountedPriceUsd = Number(
+    (item.price * (1 - discount / 100)).toFixed(2)
+  );
+  const safeInitialStock = Math.max(0, Math.floor(item.stock));
+  const resolvedSku =
+    item.sku && item.sku.trim().length > 0
       ? item.sku.trim()
-      : `SKU-${String(item.id).padStart(3, "0")}-${index + 1}`;
+      : `GRO-${item.id}`;
 
   return {
     id: item.id,
     title: item.title,
-    sku: normalizedSku,
+    sku: resolvedSku,
+    category: classifyCategory(item),
+    priceUsd: Number(item.price.toFixed(2)),
+    discountPercentage: discount,
+    discountedPriceUsd,
+    stock: safeInitialStock,
+    initialStock: safeInitialStock,
     thumbnail: item.thumbnail,
-    category: classifyStoreCategory(item),
-    usdPrice: item.price,
-    discountPercentage: item.discountPercentage,
-    stock: item.stock,
   };
 }
 
-function readPersistedStock(): Record<number, number> {
+function readSavedStockMap(): Record<number, number> {
   try {
-    const raw = window.localStorage.getItem(STOCK_STORAGE_KEY);
+    const raw = localStorage.getItem(STOCK_STORAGE_KEY);
     if (!raw) {
       return {};
     }
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
       return {};
     }
 
-    const stockMap: Record<number, number> = {};
+    const result: Record<number, number> = {};
     for (const [key, value] of Object.entries(parsed)) {
-      const productId = Number(key);
-      if (
-        Number.isInteger(productId) &&
-        typeof value === "number" &&
-        Number.isFinite(value) &&
-        value >= 0
-      ) {
-        stockMap[productId] = value;
+      const numericId = Number(key);
+      if (!Number.isNaN(numericId) && typeof value === 'number' && value >= 0) {
+        result[numericId] = Math.floor(value);
       }
     }
-    return stockMap;
+    return result;
   } catch {
     return {};
   }
 }
 
-function writePersistedStock(list: StoreProduct[]): void {
-  const stockMap: Record<number, number> = {};
-  for (const item of list) {
-    stockMap[item.id] = item.stock;
+function writeStockMap(items: PosProduct[]): void {
+  const map: Record<number, number> = {};
+  for (const item of items) {
+    map[item.id] = item.stock;
   }
-  window.localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(stockMap));
+  localStorage.setItem(STOCK_STORAGE_KEY, JSON.stringify(map));
 }
 
-export function useProducts(): UseProductsResult {
-  const [products, setProducts] = useState<StoreProduct[]>([]);
+export function useProducts(): UseProductsReturn {
+  const [products, setProducts] = useState<PosProduct[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [isFallback, setIsFallback] = useState<boolean>(false);
 
-  const loadProducts = useCallback(async (resetStock: boolean) => {
+  const loadProducts = useCallback(async () => {
     setLoading(true);
     setError(null);
 
     try {
       const response = await fetch(GROCERIES_API_URL);
       if (!response.ok) {
-        throw new Error(`Error HTTP ${response.status} al cargar el catálogo`);
+        throw new Error(`HTTP ${response.status}`);
       }
 
-      const rawData: unknown = await response.json();
-      if (!isDummyGroceriesPayload(rawData)) {
-        throw new Error("Formato inválido en respuesta de DummyJSON");
-      }
+      const data: DummyProductsResponse = await response.json();
+      const mapped = data.products.map(mapDummyToPosProduct);
+      const savedMap = readSavedStockMap();
 
-      const persisted = resetStock ? {} : readPersistedStock();
-      const mappedList = rawData.products.map((item, index) => {
-        const mapped = mapGroceryProduct(item, index);
-        const savedStock = persisted[mapped.id];
-        return typeof savedStock === "number"
-          ? { ...mapped, stock: savedStock }
-          : mapped;
-      });
+      const merged = mapped.map((product) =>
+        Object.prototype.hasOwnProperty.call(savedMap, product.id)
+          ? { ...product, stock: savedMap[product.id] }
+          : product
+      );
 
-      setProducts(mappedList);
-      writePersistedStock(mappedList);
-    } catch (err: unknown) {
-      const message =
-        err instanceof Error ? err.message : "Error inesperado al cargar productos";
-      setError(message);
+      setProducts(merged);
+      writeStockMap(merged);
+      setIsFallback(false);
+    } catch {
+      setError(
+        'No se pudo cargar el catálogo desde DummyJSON; se activó el catálogo local.'
+      );
+      const fallbackMapped = FALLBACK_DUMMY_PRODUCTS.map(mapDummyToPosProduct);
+      const savedMap = readSavedStockMap();
+      const mergedFallback = fallbackMapped.map((product) =>
+        Object.prototype.hasOwnProperty.call(savedMap, product.id)
+          ? { ...product, stock: savedMap[product.id] }
+          : product
+      );
+      setProducts(mergedFallback);
+      writeStockMap(mergedFallback);
+      setIsFallback(true);
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    void loadProducts(false);
+    void loadProducts();
   }, [loadProducts]);
 
-  const deductStock = useCallback((soldItems: SoldQuantityInput[]) => {
+  const restockInitialInventory = useCallback(() => {
     setProducts((prev) => {
-      const nextList = prev.map((product) => {
-        const sold = soldItems.find((entry) => entry.productId === product.id);
-        if (!sold) {
-          return product;
-        }
-        return {
-          ...product,
-          stock: Math.max(0, product.stock - sold.quantity),
-        };
-      });
-      writePersistedStock(nextList);
-      return nextList;
+      const restored = prev.map((item) => ({
+        ...item,
+        stock: item.initialStock,
+      }));
+      writeStockMap(restored);
+      return restored;
     });
   }, []);
 
-  const restoreInitialStock = useCallback(() => {
-    window.localStorage.removeItem(STOCK_STORAGE_KEY);
-    void loadProducts(true);
-  }, [loadProducts]);
+  const deductStockFromSale = useCallback((soldItems: SaleLineItem[]) => {
+    const soldById = new Map<number, number>();
+    for (const sold of soldItems) {
+      soldById.set(
+        sold.productId,
+        (soldById.get(sold.productId) ?? 0) + sold.quantity
+      );
+    }
 
-  const refreshCatalog = useCallback(async () => {
-    await loadProducts(false);
-  }, [loadProducts]);
+    setProducts((prev) => {
+      const updated = prev.map((item) => {
+        const qtySold = soldById.get(item.id) ?? 0;
+        return {
+          ...item,
+          stock: Math.max(0, item.stock - qtySold),
+        };
+      });
+      writeStockMap(updated);
+      return updated;
+    });
+  }, []);
 
   return {
     products,
     loading,
     error,
-    deductStock,
-    restoreInitialStock,
-    refreshCatalog,
+    isFallback,
+    reloadFromApi: loadProducts,
+    restockInitialInventory,
+    deductStockFromSale,
   };
 }
