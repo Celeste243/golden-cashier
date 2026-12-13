@@ -44,7 +44,7 @@ export function CartPanel({
   onConfirmSale,
 }: CartPanelProps) {
   return (
-    <aside className="flex flex-col gap-4 rounded-lg border border-slate-300 bg-white p-4">
+    <section className="flex flex-col gap-4 rounded-lg border border-slate-300 bg-white p-4">
       <h2 className="text-lg font-bold text-slate-900">Panel de Cobro</h2>
 
       {items.length === 0 ? (
@@ -205,6 +205,6 @@ export function CartPanel({
           </button>
         </>
       )}
-    </aside>
+    </section>
   );
 }

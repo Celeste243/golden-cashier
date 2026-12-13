@@ -64,31 +64,39 @@ export function useCart(exchangeRateArs: number): UseCartReturn {
         return false;
       }
 
-      let added = false;
-      setItems((prev) => {
-        const existing = prev.find((entry) => entry.product.id === product.id);
-        const currentQty = existing ? existing.quantity : 0;
-        const targetQty = currentQty + quantity;
+      const existing = items.find((entry) => entry.product.id === product.id);
+      const currentQty = existing ? existing.quantity : 0;
+      const targetQty = currentQty + quantity;
 
-        if (targetQty > product.stock) {
+      if (targetQty > product.stock) {
+        return false;
+      }
+
+      setItems((prev) => {
+        const prevExisting = prev.find(
+          (entry) => entry.product.id === product.id
+        );
+        const prevQty = prevExisting ? prevExisting.quantity : 0;
+        const nextQty = prevQty + quantity;
+
+        if (nextQty > product.stock) {
           return prev;
         }
 
-        added = true;
-        if (existing) {
+        if (prevExisting) {
           return prev.map((entry) =>
             entry.product.id === product.id
-              ? { ...entry, product, quantity: targetQty }
+              ? { ...entry, product, quantity: nextQty }
               : entry
           );
         }
 
-        return [...prev, { product, quantity: targetQty }];
+        return [...prev, { product, quantity: nextQty }];
       });
 
-      return added;
+      return true;
     },
-    []
+    [items]
   );
 
   const updateQuantity = useCallback(
@@ -100,23 +108,23 @@ export function useCart(exchangeRateArs: number): UseCartReturn {
         return true;
       }
 
-      let updated = false;
+      const targetItem = items.find((entry) => entry.product.id === productId);
+      if (!targetItem || nextQuantity > targetItem.product.stock) {
+        return false;
+      }
+
       setItems((prev) =>
         prev.map((entry) => {
-          if (entry.product.id !== productId) {
+          if (entry.product.id !== productId || nextQuantity > entry.product.stock) {
             return entry;
           }
-          if (nextQuantity > entry.product.stock) {
-            return entry;
-          }
-          updated = true;
           return { ...entry, quantity: nextQuantity };
         })
       );
 
-      return updated;
+      return true;
     },
-    []
+    [items]
   );
 
   const removeFromCart = useCallback((productId: number) => {
@@ -134,20 +142,29 @@ export function useCart(exchangeRateArs: number): UseCartReturn {
       byId.set(prod.id, prod);
     }
 
-    setItems((prev) =>
-      prev
+    setItems((prev) => {
+      let hasChanges = false;
+
+      const nextItems = prev
         .map((entry) => {
           const latest = byId.get(entry.product.id);
           if (!latest || latest.stock <= 0) {
+            hasChanges = true;
             return null;
+          }
+          const clampedQty = Math.min(entry.quantity, latest.stock);
+          if (clampedQty !== entry.quantity || latest !== entry.product) {
+            hasChanges = true;
           }
           return {
             product: latest,
-            quantity: Math.min(entry.quantity, latest.stock),
+            quantity: clampedQty,
           };
         })
-        .filter((entry): entry is CartItem => entry !== null)
-    );
+        .filter((entry): entry is CartItem => entry !== null);
+
+      return hasChanges ? nextItems : prev;
+    });
   }, []);
 
   const subtotalUsd = useMemo(() => {

@@ -18,14 +18,15 @@ export function App() {
   >('Todas');
   const [checkoutNotice, setCheckoutNotice] = useState<string | null>(null);
 
-  const exchange = useExchangeRate('oficial');
+  const exchange = useExchangeRate();
   const catalog = useProducts();
   const cart = useCart(exchange.sellRateArs);
   const shift = useCashRegister();
+  const { syncCartWithStock } = cart;
 
   useEffect(() => {
-    cart.syncCartWithStock(catalog.products);
-  }, [catalog.products, cart]);
+    syncCartWithStock(catalog.products);
+  }, [catalog.products, syncCartWithStock]);
 
   const filteredProducts = catalog.products.filter((product) => {
     const matchesCategory =

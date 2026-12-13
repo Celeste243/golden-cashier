@@ -57,31 +57,28 @@ function writeSavedTickets(tickets: SaleTicket[]): void {
 }
 
 export function useCashRegister(): UseCashRegisterReturn {
-  const [tickets, setTickets] = useState<SaleTicket[]>(() => readSavedTickets());
-  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(() => {
-    const initial = readSavedTickets();
-    return initial.length > 0 ? initial[0].id : null;
-  });
+  const [initialTickets] = useState<SaleTicket[]>(() => readSavedTickets());
+  const [tickets, setTickets] = useState<SaleTicket[]>(initialTickets);
+  const [selectedTicketId, setSelectedTicketId] = useState<string | null>(
+    initialTickets.length > 0 ? initialTickets[0].id : null
+  );
 
   useEffect(() => {
     writeSavedTickets(tickets);
   }, [tickets]);
 
-  const recordSale = useCallback((input: RecordSaleInput): SaleTicket => {
-    let createdTicket: SaleTicket | null = null;
-
-    setTickets((prev) => {
-      const maxTicketNumber = prev.reduce(
+  const recordSale = useCallback(
+    (input: RecordSaleInput): SaleTicket => {
+      const maxTicketNumber = tickets.reduce(
         (max, item) => Math.max(max, item.ticketNumber),
         0
       );
       const nextTicketNumber = maxTicketNumber + 1;
-      const nowIso = new Date().toISOString();
 
       const ticket: SaleTicket = {
         id: `TKT-${Date.now()}-${nextTicketNumber}`,
         ticketNumber: nextTicketNumber,
-        createdAt: nowIso,
+        createdAt: new Date().toISOString(),
         items: input.items,
         paymentMethod: input.paymentMethod,
         paymentModifierPercent: input.paymentModifierPercent,
@@ -93,34 +90,17 @@ export function useCashRegister(): UseCashRegisterReturn {
         changeArs: input.changeArs,
       };
 
-      createdTicket = ticket;
-      const updated = [ticket, ...prev];
-      writeSavedTickets(updated);
-      return updated;
-    });
+      setTickets((prev) => {
+        const updated = [ticket, ...prev];
+        writeSavedTickets(updated);
+        return updated;
+      });
+      setSelectedTicketId(ticket.id);
 
-    if (createdTicket) {
-      setSelectedTicketId((createdTicket as SaleTicket).id);
-      return createdTicket;
-    }
-
-    const fallbackTicket: SaleTicket = {
-      id: `TKT-${Date.now()}`,
-      ticketNumber: 1,
-      createdAt: new Date().toISOString(),
-      items: input.items,
-      paymentMethod: input.paymentMethod,
-      paymentModifierPercent: input.paymentModifierPercent,
-      subtotalUsd: input.subtotalUsd,
-      totalUsd: input.totalUsd,
-      totalArs: input.totalArs,
-      exchangeRateUsed: input.exchangeRateUsed,
-      amountPaidArs: input.amountPaidArs,
-      changeArs: input.changeArs,
-    };
-    setSelectedTicketId(fallbackTicket.id);
-    return fallbackTicket;
-  }, []);
+      return ticket;
+    },
+    [tickets]
+  );
 
   const closeShift = useCallback(() => {
     setTickets([]);
@@ -136,7 +116,9 @@ export function useCashRegister(): UseCashRegisterReturn {
     if (!selectedTicketId) {
       return tickets[0] ?? null;
     }
-    return tickets.find((item) => item.id === selectedTicketId) ?? tickets[0] ?? null;
+    return (
+      tickets.find((item) => item.id === selectedTicketId) ?? tickets[0] ?? null
+    );
   }, [selectedTicketId, tickets]);
 
   const summary = useMemo<ShiftSummary>(() => {

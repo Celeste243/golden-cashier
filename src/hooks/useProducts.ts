@@ -32,7 +32,8 @@ const FALLBACK_DUMMY_PRODUCTS: DummyProduct[] = [
     stock: 25,
     tags: ['dairy', 'milk', 'fresh'],
     sku: 'GC-LEC-001',
-    thumbnail: 'https://cdn.dummyjson.com/product-images/groceries/milk/thumbnail.webp',
+    thumbnail:
+      'https://cdn.dummyjson.com/product-images/groceries/milk/thumbnail.webp',
   },
   {
     id: 102,
@@ -44,7 +45,8 @@ const FALLBACK_DUMMY_PRODUCTS: DummyProduct[] = [
     stock: 18,
     tags: ['beverages', 'juice'],
     sku: 'GC-JUG-002',
-    thumbnail: 'https://cdn.dummyjson.com/product-images/groceries/juice/thumbnail.webp',
+    thumbnail:
+      'https://cdn.dummyjson.com/product-images/groceries/juice/thumbnail.webp',
   },
   {
     id: 103,
@@ -56,7 +58,8 @@ const FALLBACK_DUMMY_PRODUCTS: DummyProduct[] = [
     stock: 40,
     tags: ['pantry', 'rice', 'grains'],
     sku: 'GC-ARR-003',
-    thumbnail: 'https://cdn.dummyjson.com/product-images/groceries/rice/thumbnail.webp',
+    thumbnail:
+      'https://cdn.dummyjson.com/product-images/groceries/rice/thumbnail.webp',
   },
 ];
 
@@ -133,9 +136,7 @@ function mapDummyToPosProduct(item: DummyProduct): PosProduct {
   );
   const safeInitialStock = Math.max(0, Math.floor(item.stock));
   const resolvedSku =
-    item.sku && item.sku.trim().length > 0
-      ? item.sku.trim()
-      : `GRO-${item.id}`;
+    item.sku && item.sku.trim().length > 0 ? item.sku.trim() : `GRO-${item.id}`;
 
   return {
     id: item.id,
@@ -158,14 +159,22 @@ function readSavedStockMap(): Record<number, number> {
       return {};
     }
     const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      Array.isArray(parsed)
+    ) {
       return {};
     }
 
     const result: Record<number, number> = {};
     for (const [key, value] of Object.entries(parsed)) {
       const numericId = Number(key);
-      if (!Number.isNaN(numericId) && typeof value === 'number' && value >= 0) {
+      if (
+        !Number.isNaN(numericId) &&
+        typeof value === 'number' &&
+        value >= 0
+      ) {
         result[numericId] = Math.floor(value);
       }
     }
@@ -200,6 +209,10 @@ export function useProducts(): UseProductsReturn {
       }
 
       const data: DummyProductsResponse = await response.json();
+      if (!Array.isArray(data?.products)) {
+        throw new Error('Respuesta inválida del catálogo');
+      }
+
       const mapped = data.products.map(mapDummyToPosProduct);
       const savedMap = readSavedStockMap();
 
@@ -224,7 +237,6 @@ export function useProducts(): UseProductsReturn {
           : product
       );
       setProducts(mergedFallback);
-      writeStockMap(mergedFallback);
       setIsFallback(true);
     } finally {
       setLoading(false);
