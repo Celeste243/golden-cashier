@@ -25,7 +25,7 @@ export function PrintableReceipt({ ticket, onClose }: PrintableReceiptProps) {
   const formattedDate = new Date(ticket.createdAt).toLocaleString('es-AR');
 
   return (
-    <section className="rounded-lg border border-slate-300 bg-white p-4">
+    <section className="print-area rounded-lg border border-slate-300 bg-white p-4">
       <div className="border-b border-dashed border-slate-300 pb-3 text-center">
         <h3 className="text-base font-bold text-slate-900">
           GOLDEN CASHIER — COMPROBANTE
@@ -111,7 +111,7 @@ export function PrintableReceipt({ ticket, onClose }: PrintableReceiptProps) {
           )}
       </div>
 
-      <div className="mt-4 flex gap-2">
+      <div className="no-print mt-4 flex gap-2">
         <button
           type="button"
           onClick={() => window.print()}

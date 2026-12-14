@@ -63,6 +63,41 @@ const FALLBACK_DUMMY_PRODUCTS: DummyProduct[] = [
   },
 ];
 
+const SPANISH_TITLES: Record<string, string> = {
+  Apple: 'Manzana',
+  'Beef Steak': 'Bife de res',
+  'Cat Food': 'Alimento para gatos',
+  'Chicken Meat': 'Carne de pollo',
+  'Cooking Oil': 'Aceite de cocina',
+  Cucumber: 'Pepino',
+  'Dog Food': 'Alimento para perros',
+  Eggs: 'Huevos',
+  'Fish Steak': 'Filete de pescado',
+  'Green Bell Pepper': 'Pimiento verde',
+  'Green Chili Pepper': 'Ají verde',
+  'Honey Jar': 'Frasco de miel',
+  'Ice Cream': 'Helado',
+  Juice: 'Jugo',
+  Kiwi: 'Kiwi',
+  Lemon: 'Limón',
+  Milk: 'Leche',
+  Mulberry: 'Mora',
+  'Nescafe Coffee': 'Café Nescafé',
+  'Netflix Subscription': 'Suscripción a Netflix',
+  Potatoes: 'Papas',
+  'Protein Powder': 'Proteína en polvo',
+  'Red Onions': 'Cebollas rojas',
+  Rice: 'Arroz',
+  'Soft Drinks': 'Gaseosas',
+  Strawberry: 'Frutilla',
+  'Tissue Paper Box': 'Caja de pañuelos de papel',
+  Water: 'Agua',
+};
+
+function translateTitle(title: string): string {
+  return SPANISH_TITLES[title] ?? title;
+}
+
 function classifyCategory(product: DummyProduct): StoreCategory {
   const haystack = [
     product.title,
@@ -140,7 +175,7 @@ function mapDummyToPosProduct(item: DummyProduct): PosProduct {
 
   return {
     id: item.id,
-    title: item.title,
+    title: translateTitle(item.title),
     sku: resolvedSku,
     category: classifyCategory(item),
     priceUsd: Number(item.price.toFixed(2)),
