@@ -1,38 +1,28 @@
-# Golden Cashier 🛒
+# Golden Cashier
 
-Aplicación web de **Punto de Venta (POS)** desarrollada con **React**, **TypeScript** y **Vite**, diseñada para agilizar la búsqueda de productos, el filtrado por categorías y la gestión de un carrito de compras en tiempo real.
+Sistema Integral de Caja y Gestión de Turno desarrollado con React, TypeScript y Vite.
 
-## Funcionalidades principales
+## Funcionalidades
 
-- **Catálogo de productos:** Visualización en grilla con precio, categoría y control de stock disponible en tiempo real.
-- **Búsqueda instantánea:** Filtrado dinámico por nombre de producto desde el encabezado.
-- **Filtro por categorías:** Selección rápida entre *Todos*, *Lácteos*, *Bebidas* y *Almacén*, con opción de reinicio rápido de filtros.
-- **Gestión del carrito:**
-  - Agregar productos respetando el límite de stock disponible.
-  - Aumentar (`+`) o disminuir (`-`) cantidades directamente desde el panel del carrito.
-  - Eliminar ítems individuales (`X`).
-  - Cálculo automático del total a cobrar y confirmación visual al finalizar la venta.
+- Catálogo de productos desde DummyJSON con imagen, SKU, categorías por tags y ofertas
+- Búsqueda por nombre o SKU y filtro por categoría
+- Cotización del dólar en vivo (oficial o blue) con DolarApi
+- Carrito con validación de stock y total en ARS y USD
+- Medios de pago: Efectivo (5% de descuento), Débito, Transferencia / QR y Crédito (15% de recargo)
+- Cálculo de vuelto en tiempo real para pagos en efectivo
+- Stock persistente en localStorage con botón para reponer el stock inicial
+- Arqueo de caja del turno con métricas y cierre de caja
+- Comprobante imprimible o exportable a PDF
 
-## Estructura del proyecto
+## Arquitectura
 
-```text
-src/
-├── components/
-│   ├── Header.tsx          # Encabezado, buscador e indicador de ítems en carrito
-│   ├── CategoryFilter.tsx  # Botones de filtro por categoría y limpieza de filtros
-│   ├── ProductCard.tsx     # Tarjeta individual de producto con control de stock
-│   └── CartPanel.tsx       # Panel lateral de resumen, cantidades y cobro
-├── data/
-│   └── mockData.ts         # Catálogo inicial de productos tipados
-├── types/
-│   └── product.ts          # Interfaces Product, CartItem y tipo Category
-└── App.tsx                 # Estado centralizado y lógica principal de la aplicación
+- src/components: componentes de interfaz
+- src/hooks: useProducts, useCart, useExchangeRate y useCashRegister
+- src/types: interfaces y tipos de TypeScript
+- src/App.tsx: composición de los hooks y la interfaz
 
-Cómo ejecutar el proyecto localmente
-Clonar el repositorio:  git clone <https://github.com/Celeste243/golden-cashier>
-Instalar las dependencias:
-npm install
-Iniciar el servidor de desarrollo:
-npm run dev
-Generar el build de producción:
-npm run build
+## Cómo ejecutarlo
+
+1. Instalar las dependencias: npm install
+2. Iniciar el servidor de desarrollo: npm run dev
+3. Generar el build de producción: npm run build
