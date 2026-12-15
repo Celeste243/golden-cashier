@@ -12,13 +12,20 @@ body {
 }
 
 @media print {
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    background: #ffffff;
   }
 
-  .print-area,
-  .print-area * {
-    visibility: visible;
+  :has(.print-area) {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  body *:not(.print-area):not(.print-area *):not(:has(.print-area)) {
+    display: none !important;
   }
 
   .print-area {
